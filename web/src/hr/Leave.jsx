@@ -32,6 +32,9 @@ export default function Leave({ initialTab }) {
   const [delLeave, setDelLeave] = useState(null);
   const [delBusy, setDelBusy] = useState(false);
   const canDel = can(u, 'editEmployee');
+  // HR / System Administrator can edit any application; the submitter only while it waits for HR review
+  const canEditLeave = (l) => canDel || (l.status === 'Pending HR Review' && can(u, 'submitLeave') && l.requestedBy === u.name);
+  const [editLeave, setEditLeave] = useState(null);
 
   useEffect(() => {
     if (validTabs.includes(initialTab)) setTab(initialTab);
@@ -189,6 +192,7 @@ export default function Leave({ initialTab }) {
                   <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: e })}>
                     <Icon n="download" size={14} /> Print Application
                   </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                   {(() => {
                     const canAct = l.status === 'Pending HR Review' ? can(u, 'reviewLeave') : can(u, 'approveLeave');
@@ -258,6 +262,7 @@ export default function Leave({ initialTab }) {
                       <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: emp(l.empId) })}>
                         <Icon n="download" size={14} /> Print
                       </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                       <button className="btn btn-sm btn-primary" onClick={() => setActing({ leave: l, action: 'rejoin' })}>Add Rejoining</button>
                     </td>
@@ -296,6 +301,7 @@ export default function Leave({ initialTab }) {
                         <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: e })}>
                           <Icon n="download" size={14} /> Print
                         </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                         <button className="btn btn-sm" onClick={() => setActing({ leave: l, action: 'rejoin' })}>Add Rejoining</button>
                       </td>
@@ -324,6 +330,7 @@ export default function Leave({ initialTab }) {
                     <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: emp(l.empId) })}>
                       <Icon n="download" size={14} /> Print
                     </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                   </td>
                 </tr>
@@ -399,6 +406,7 @@ export default function Leave({ initialTab }) {
                       <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: emp(l.empId) })}>
                         <Icon n="download" size={14} /> Print
                       </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                     </td>
                   </tr>
@@ -440,6 +448,7 @@ export default function Leave({ initialTab }) {
                   <button className="btn btn-sm btn-ghost" onClick={() => setPrintingLeave({ leave: l, emp: emp(l.empId) })}>
                     <Icon n="download" size={14} /> Print
                   </button>
+                  {canEditLeave(l) && <button className="btn btn-sm btn-ghost" onClick={() => setEditLeave(l)}><Icon n="edit" size={14} /> Edit</button>}
                   {canDel && <button className="btn btn-sm btn-ghost danger-btn" onClick={() => setDelLeave(l)}><Icon n="trash" size={14} /> Delete</button>}
                 </td>
               </tr>
@@ -450,6 +459,7 @@ export default function Leave({ initialTab }) {
       )}
 
       {applying && <ApplyLeaveModal onClose={() => setApplying(false)} />}
+      {editLeave && <ApplyLeaveModal leave={editLeave} onClose={() => setEditLeave(null)} />}
       
       {/* Item 5: Rejoin Add Modal */}
       {showRejoinModal && <RejoinAddModal onClose={() => setShowRejoinModal(false)} />}

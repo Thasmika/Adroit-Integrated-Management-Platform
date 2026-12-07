@@ -7,8 +7,10 @@ import { LEAVE_TYPES, leaveTaken } from './data.js';
 import LeavePrintModal from './LeavePrintModal.jsx';
 import { AddableSelect, withLookup } from '../core/AddableSelect.jsx';
 
-export default function ApplyLeaveModal({ emp: fixedEmp, onClose }) {
+// With `leave`, the same form edits that existing application (employee fixed, values pre-filled).
+export default function ApplyLeaveModal({ emp: givenEmp, leave: editing, onClose }) {
   const { state, act, notify } = useStore();
+  const fixedEmp = givenEmp || (editing ? state.employees.find((e) => e.id === editing.empId) || { id: editing.empId } : null);
   const [busy, setBusy] = useState(false);
   const u = state.user;
   const pool = useMemo(() => scopeEmployees(u, state.employees).filter((e) => e.status === 'Active' || e.status === 'On Notice'), [state.employees, u]);
@@ -17,33 +19,42 @@ export default function ApplyLeaveModal({ emp: fixedEmp, onClose }) {
   const deptEmps = pool.filter((e) => e.department === dept);
   const [empId, setEmpId] = useState(fixedEmp?.id || deptEmps[0]?.id);
   const emp = state.employees.find((e) => e.id === empId);
-  const [type, setType] = useState(LEAVE_TYPES[0]);
-  const [start, setStart] = useState(iso(new Date(TODAY.getTime() + 14 * 864e5)));
-  const [end, setEnd] = useState(iso(new Date(TODAY.getTime() + 43 * 864e5)));
-  const [reason, setReason] = useState('');
-  const [contact, setContact] = useState(emp ? (emp.emergencyContact || emp.mobile || '') : '');
+  const [type, setType] = useState(editing?.type || LEAVE_TYPES[0]);
+  const [start, setStart] = useState(editing ? editing.start : iso(new Date(TODAY.getTime() + 14 * 864e5)));
+  const [end, setEnd] = useState(editing ? editing.end : iso(new Date(TODAY.getTime() + 43 * 864e5)));
+  const [reason, setReason] = useState(editing?.reason || '');
+  const [contact, setContact] = useState(editing ? (editing.contactAbroad || '') : emp ? (emp.emergencyContact || emp.mobile || '') : '');
   const [err, setErr] = useState('');
   const [printAfterSubmit, setPrintAfterSubmit] = useState(null); // leave object if user wants to print
 
   // Item 7: Once select employee, auto-fill home number / emergency contact
   useEffect(() => {
-    if (emp) {
+    if (emp && !editing) {
       const homeNumber = emp.emergencyContact || emp.mobile || '';
       setContact(homeNumber);
     }
   }, [empId]);
 
   const days = start && end ? Math.round((new Date(end) - new Date(start)) / 864e5) + 1 : 0;
-  const overlap = emp && state.leaves.some((l) => l.empId === emp.id && !['Rejected', 'Completed'].includes(l.status) && !(l.end < start || l.start > end));
+  const overlap = emp && state.leaves.some((l) => l.id !== editing?.id && l.empId === emp.id && !['Rejected', 'Completed', 'Cancelled'].includes(l.status) && !(l.end < start || l.start > end));
 
   const submit = async (e) => {
     e.preventDefault();
     if (!emp) { setErr('Select the employee.'); return; }
     if (!start || !end) { setErr('Enter the first and last day of leave.'); return; }
     if (days < 1) { setErr('The last day must be on or after the first day.'); return; }
+    if (days > 366) { setErr(`These dates give ${days} days of leave. Check the year of the first and last day.`); return; }
     if (!reason.trim()) { setErr('Enter the reason or remarks.'); return; }
-    if (overlap) { setErr('This employee already has leave recorded in these dates.'); return; }
+    if (overlap && !(editing && ['Rejected', 'Completed', 'Cancelled'].includes(editing.status))) { setErr('This employee already has leave recorded in these dates.'); return; }
     setBusy(true);
+    if (editing) {
+      try {
+        await act.updateLeave(editing.id, { type, start, end, reason, contactAbroad: contact });
+        notify(`Leave application ${editing.id} updated`);
+        onClose();
+      } catch (x) { setErr(x.message); setBusy(false); }
+      return;
+    }
     try {
       const l = await act.submitLeave({ empId: emp.id, type, start, end, reason, contactAbroad: contact });
       notify(`Leave request ${l.id} submitted for ${emp.name}. HR will review it.`);
@@ -56,9 +67,10 @@ export default function ApplyLeaveModal({ emp: fixedEmp, onClose }) {
   }
 
   return (
-    <Modal title="New leave request" onClose={onClose}
-      footer={<><button className="btn" type="button" onClick={onClose}>Cancel</button><button className="btn btn-primary" form="leave-form" type="submit" disabled={busy}><Icon n="check" size={16} /> {busy ? 'Submitting…' : 'Submit request'}</button></>}>
+    <Modal title={editing ? `Edit leave application ${editing.id}` : 'New leave request'} onClose={onClose}
+      footer={<><button className="btn" type="button" onClick={onClose}>Cancel</button><button className="btn btn-primary" form="leave-form" type="submit" disabled={busy}><Icon n="check" size={16} /> {editing ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Submitting…' : 'Submit request'}</button></>}>
       <form id="leave-form" className="form-grid" onSubmit={submit}>
+        {editing && <p className="field-hint span-2">Employee: <strong>{editing.empId} · {fixedEmp?.name || ''}</strong> · stage: <strong>{editing.status}</strong> (editing does not change the stage)</p>}
         {!fixedEmp && (
           <>
             <Field label="Department / branch">

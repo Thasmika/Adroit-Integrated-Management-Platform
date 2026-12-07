@@ -227,6 +227,7 @@ export default async function hrRoutes(app: FastifyInstance) {
     const e = await employeeRow(req.user, b.empId);
     if (!['Active', 'On Notice'].includes(e.status)) throw bad(`${e.name} is ${e.status}; leave can't be requested.`);
     const days = Math.round((Date.parse(b.end) - Date.parse(b.start)) / 864e5) + 1;
+    if (days > 366) throw bad(`These dates give ${days} days of leave. Check the year of the first and last day.`);
     const id = await tx(async (c) => {
       const overlap = await one<any>(`SELECT id FROM leave_requests WHERE employee_id = $1 AND status NOT IN ('Rejected','Completed','Cancelled') AND NOT (end_date < $2 OR start_date > $3)`, [e.id, b.start, b.end], c);
       if (overlap) throw bad(`This employee already has leave ${overlap.id} in these dates.`);
@@ -248,6 +249,35 @@ export default async function hrRoutes(app: FastifyInstance) {
     reject: { perm: 'reject', from: ['Pending HR Review', 'Pending Approval'], to: () => 'Rejected', label: 'Reject' },
     rejoin: { perm: 'rejoin', from: ['On Leave', 'Awaiting Rejoining'], to: () => 'Completed', label: 'Rejoin' },
   };
+
+  // Edit a leave application: HR / System Administrator at any stage; the person who submitted it while it is still
+  // waiting for HR review. Type, dates, reason and contact can change; the workflow stage stays as it is.
+  app.put('/api/leave/:id', async (req) => {
+    const id = decodeURIComponent((req.params as any).id);
+    const b = LeaveInput.omit({ empId: true }).parse(req.body);
+    if (b.end < b.start) throw bad('The last day must be on or after the first day.');
+    const days = Math.round((Date.parse(b.end) - Date.parse(b.start)) / 864e5) + 1;
+    if (days > 366) throw bad(`These dates give ${days} days of leave. Check the year of the first and last day.`);
+    await tx(async (c) => {
+      const l = await one<any>('SELECT l.*, e.emp_no, e.name FROM leave_requests l JOIN employees e ON e.id = l.employee_id WHERE l.id = $1 FOR UPDATE OF l', [id], c);
+      if (!l) throw new HttpError(404, 'Leave request not found.');
+      await employeeRow(req.user, l.emp_no, c);   // scope check
+      const own = l.status === 'Pending HR Review' && can(req.user, 'submitLeave') && l.requested_by === req.actor.name;
+      assert(can(req.user, 'editEmployee') || own, forbidden('Only HR, or the person who submitted it while it waits for HR review, can edit this request.'));
+      if (l.rejoined && l.rejoined < b.start) throw bad(`The employee rejoined on ${fmt(l.rejoined)}, before this first day of leave.`);
+      const live = !['Rejected', 'Completed', 'Cancelled'].includes(l.status);
+      const overlap = live && await one<any>(`SELECT id FROM leave_requests WHERE employee_id = $1 AND id <> $4 AND status NOT IN ('Rejected','Completed','Cancelled') AND NOT (end_date < $2 OR start_date > $3)`, [l.employee_id, b.start, b.end, id], c);
+      if (overlap) throw bad(`This employee already has leave ${overlap.id} in these dates.`);
+      await c.query(`UPDATE leave_requests SET type = $2, start_date = $3, end_date = $4, days = $5, reason = $6, contact_abroad = $7, updated_at = now() WHERE id = $1`,
+        [id, b.type, b.start, b.end, days, b.reason, b.contactAbroad || null]);
+      const was = `${l.type} ${fmt(l.start_date)} → ${fmt(l.end_date)} (${l.days} days)`;
+      const now = `${b.type} ${fmt(b.start)} → ${fmt(b.end)} (${days} days)`;
+      await c.query('INSERT INTO leave_events (leave_id, by_user, from_status, to_status, note) VALUES ($1,$2,$3,$3,$4)', [id, req.actor.name, l.status, was === now ? 'Request details edited' : `Edited: ${was} ⇒ ${now}`]);
+      await audit(c, req.actor, 'Update', 'Leave', id, `Edited for ${l.emp_no} ${l.name}: ${was === now ? 'reason / contact' : `${was} → ${now}`}`,
+        { type: l.type, start: l.start_date, end: l.end_date, reason: l.reason, contactAbroad: l.contact_abroad }, b);
+    });
+    return (await loadLeaves({ ids: [id] }))[0];
+  });
 
   // Delete a leave application (HR or System Administrator); its history events cascade, the audit log keeps a copy
   app.delete('/api/leave/:id', async (req) => {

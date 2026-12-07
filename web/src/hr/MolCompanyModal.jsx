@@ -139,12 +139,9 @@ export default function MolCompanyModal({ company, onClose }) {
                       <tr key={e.id} style={{ borderBottom: '1px solid #ccc', background: idx % 2 === 0 ? '#fff' : '#fafafa' }}>
                         <td style={{ border: '1px solid #bbb', padding: '6px 6px', textAlign: 'center' }}>{idx + 1}</td>
                         <td style={{ border: '1px solid #bbb', padding: '6px 8px', fontWeight: 'bold' }}>
-                          <span className="no-print">
-                            <a href={href('hr-employee', empParam(e.id))} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
-                              {e.name}
-                            </a>
-                          </span>
-                          <span className="only-print">{e.name}</span>
+                          <a href={href('hr-employee', empParam(e.id))} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>
+                            {e.name}
+                          </a>
                         </td>
                         <td style={{ border: '1px solid #bbb', padding: '6px 6px', textAlign: 'center', fontFamily: 'monospace' }}>
                           {e.id.replace(/^EMP\s*/i, '')}

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useStore, go } from '../core/store.jsx';
+import { useStore, go, href } from '../core/store.jsx';
 import { fmt, docStatus, officerFor, TODAY, actionStatus, docTypes, docCfg } from '../core/shared.js';
 import { scopeAssets, canSeeDoc, can } from '../core/access.js';
 import { Icon, Tabs, KV, StatusPill, DocViewer, Empty, VehicleArt, PhotoBox, ActionPill } from '../core/ui.jsx';
 import { UploadDocModal, RenewalActionModal } from '../core/docModals.jsx';
 import { missingDocs, assetCompliance, REQUIRED, assetIdFromParam, assetParam, isGroup } from './data.js';
+import { empParam } from '../hr/data.js';
 
 const TABS = ['Overview', 'Registration', 'Insurance', 'Safety', 'Certificates', 'Documents', 'History'];
 const TAB_TYPES = { Registration: ['Vehicle Registration'], Insurance: ['Motor Insurance'], Safety: ['Safety Certificate'], Certificates: ['Inspection / Test Certificate', 'Other Permit'] };
@@ -138,6 +139,11 @@ export default function VehicleProfile({ param }) {
             <KV k="Department" v={asset.department} />
             <KV k="Current location" v={asset.location} />
             <KV k="Assigned category" v={`${asset.usage} · capacity ${asset.capacity}`} />
+            <KV k="Assigned employee" v={asset.assignedEmployee
+              ? (state.employees.some((e) => e.id === asset.assignedEmployee)
+                ? <a href={href('hr-employee', empParam(asset.assignedEmployee))}>{asset.assignedEmployeeName} · {asset.assignedEmployee}</a>
+                : `${asset.assignedEmployeeName} · ${asset.assignedEmployee}`)
+              : '—'} />
             <KV k="Responsible officer" v={asset.officer} />
             <KV k={asset.category === 'Heavy Machine / Equipment' ? 'Hour meter' : 'Odometer'} v={asset.odometer || '—'} mono />
           </dl>

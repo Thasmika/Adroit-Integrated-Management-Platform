@@ -15,9 +15,18 @@ export const AssetInput = z.object({
   vin: z.string().trim().min(3).max(60), engine: opt, capacity: opt, company: z.string().min(1), department: z.string().min(1), location: opt,
   status: z.enum(['Active', 'Under Repair', 'Standby', 'Off-road', 'Inactive', 'Disposed']).default('Active'),
   usage: opt, officer: opt, acquired: date, odometer: opt, remarks: opt,
+  assignedEmployee: opt,
 });
-const COLS = ['category', 'make', 'model', 'body', 'year', 'colour', 'emirate', 'plate', 'vin', 'engine', 'capacity', 'company', 'department', 'location', 'status', 'usage', 'officer', 'acquired', 'odometer', 'remarks'];
+const COLS = ['category', 'make', 'model', 'body', 'year', 'colour', 'emirate', 'plate', 'vin', 'engine', 'capacity', 'company', 'department', 'location', 'status', 'usage', 'officer', 'acquired', 'odometer', 'remarks', 'assigned_employee_id'];
 const LABELS = { status: 'status', location: 'location', department: 'department', company: 'registered company', category: 'category', plate: 'plate', officer: 'responsible officer' };
+
+// The form sends the employee number (e.g. 138); the asset stores the employee's record id
+async function resolveAssignee(c: any, b: any) {
+  if (!b.assignedEmployee) { b.assigned_employee_id = null; return; }
+  const e = await one<any>('SELECT id FROM employees WHERE emp_no = $1', [b.assignedEmployee], c);
+  if (!e) throw bad(`Employee ${b.assignedEmployee} was not found. Choose the assigned employee from the list.`);
+  b.assigned_employee_id = e.id;
+}
 
 async function duplicateCheck(c: any, b: any, exceptId?: string) {
   // Uniqueness of plate / VIN is a §19 confirmation item; the system blocks exact duplicates among active assets meanwhile
@@ -29,6 +38,7 @@ async function duplicateCheck(c: any, b: any, exceptId?: string) {
 export async function createAsset(c: any, actor: any, b: z.infer<typeof AssetInput>, opts: { fleetNo?: string } = {}) {
   if (b.category !== 'Heavy Machine / Equipment' && !b.plate) throw bad('Enter the registration (plate) number, or choose Heavy Machine / Equipment for an unregistered machine.');
   await duplicateCheck(c, b);
+  await resolveAssignee(c, b);
   const fleetNo = opts.fleetNo || `VH-${String((await one<any>("SELECT COALESCE(max(substring(fleet_no from '\\d+$')::int), 0) + 1 AS n FROM assets", [], c)).n).padStart(4, '0')}`;
   const a = await one<any>(`INSERT INTO assets (fleet_no, ${COLS.join(', ')}, created_by, updated_by) VALUES ($1, ${COLS.map((_, i) => `$${i + 2}`).join(', ')}, $${COLS.length + 2}, $${COLS.length + 2}) RETURNING *`,
     [fleetNo, ...COLS.map((k) => (b as any)[k] ?? null), actor.name], c);
@@ -40,6 +50,11 @@ export default async function fleetRoutes(app: FastifyInstance) {
   app.addHook('preHandler', async (req) => { if (req.url.startsWith('/api/assets')) { await requireUser(req); requireModule(req.user, 'fleet'); } });
 
   app.get('/api/assets', async (req) => ({ items: (await scopedData(req.user)).assets }));
+  // Employee list for the "Assigned employee" dropdown. Fleet users may have no HR access, so only the
+  // number, name and designation are returned here.
+  app.get('/api/assets/employee-options', async () => ({
+    items: await q<any>("SELECT emp_no AS id, name, designation, status FROM employees ORDER BY lower(name)"),
+  }));
   app.get('/api/assets/:no', async (req) => getAssetOut(req.user, (await assetRow(req.user, decodeURIComponent((req.params as any).no))).id));
 
   app.get('/api/assets/:no/history', async (req) => {
@@ -62,9 +77,16 @@ export default async function fleetRoutes(app: FastifyInstance) {
     if (b.category !== 'Heavy Machine / Equipment' && !b.plate) throw bad('Enter the registration (plate) number.');
     await tx(async (c) => {
       await duplicateCheck(c, b, cur.id);
+      await resolveAssignee(c, b);
       await c.query(`UPDATE assets SET ${COLS.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_by = $${COLS.length + 2}, updated_at = now() WHERE id = $1`,
         [cur.id, ...COLS.map((k) => (b as any)[k] ?? null), req.actor.name]);
-      const detail = diffText(cur, { ...b, year: b.year }, LABELS);
+      let detail = diffText(cur, { ...b, year: b.year }, LABELS);
+      if ((cur.assigned_employee_id || null) !== ((b as any).assigned_employee_id || null)) {
+        const was = cur.assigned_employee_id ? (await one<any>('SELECT emp_no, name FROM employees WHERE id = $1', [cur.assigned_employee_id], c)) : null;
+        const now = b.assignedEmployee ? (await one<any>('SELECT emp_no, name FROM employees WHERE emp_no = $1', [b.assignedEmployee], c)) : null;
+        const who = (e: any) => (e ? `${e.name} (${e.emp_no})` : '—');
+        detail = [detail, `assigned employee ${who(was)} → ${who(now)}`].filter(Boolean).join('; ');
+      }
       await audit(c, req.actor, 'Update', 'Asset', cur.fleet_no, detail ? `Updated ${detail}` : 'Profile details updated', Object.fromEntries(COLS.map((k) => [k, cur[k]])), b);
     });
     return getAssetOut(req.user, cur.id);

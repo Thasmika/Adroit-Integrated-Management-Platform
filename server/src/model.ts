@@ -63,7 +63,8 @@ export const assetOut = (a: any, docs: any[]) => ({
   id: a.fleet_no, uid: a.id, category: a.category, make: a.make, model: a.model, body: a.body, year: a.year, colour: a.colour,
   emirate: a.emirate, plate: a.plate || '', vin: a.vin, engine: a.engine || '', capacity: a.capacity, company: a.company,
   department: a.department, location: a.location, status: a.status, usage: a.usage, officer: a.officer, acquired: a.acquired,
-  odometer: a.odometer, remarks: a.remarks || '', photo: a.photo_file_id ? `/api/files/${a.photo_file_id}` : null,
+  odometer: a.odometer, remarks: a.remarks || '', assignedEmployee: a.assigned_emp_no || '', assignedEmployeeName: a.assigned_emp_name || '',
+  photo: a.photo_file_id ? `/api/files/${a.photo_file_id}` : null,
   created: { by: a.created_by || 'System', at: isoDay(a.created_at) }, updated: { by: a.updated_by || 'System', at: isoDay(a.updated_at) },
   docs,
 });
@@ -74,7 +75,8 @@ export async function loadEmployees(opts: { uids?: string[] } = {}, db: Db = poo
   return rows.map((e) => empOut(e, docs.get(e.id) || []));
 }
 export async function loadAssets(opts: { uids?: string[] } = {}, db: Db = pool) {
-  const rows = await q<any>(`SELECT * FROM assets ${opts.uids ? 'WHERE id = ANY($1)' : ''} ORDER BY fleet_no`, opts.uids ? [opts.uids] : [], db);
+  const rows = await q<any>(`SELECT a.*, e.emp_no AS assigned_emp_no, e.name AS assigned_emp_name FROM assets a
+                             LEFT JOIN employees e ON e.id = a.assigned_employee_id ${opts.uids ? 'WHERE a.id = ANY($1)' : ''} ORDER BY a.fleet_no`, opts.uids ? [opts.uids] : [], db);
   const docs = await loadDocs('fleet', opts.uids || null, db);
   return rows.map((a) => assetOut(a, docs.get(a.id) || []));
 }

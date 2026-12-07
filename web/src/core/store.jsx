@@ -118,6 +118,7 @@ export function StoreProvider({ children }) {
     // leave
     async submitLeave(leave) { const l = await api('POST', '/api/leave', leave); patch('leaves', l); return l; },
     async deleteLeave(id) { await api('DELETE', `/api/leave/${enc(id)}`); setState((s) => ({ ...s, leaves: s.leaves.filter((l) => l.id !== id) })); },
+    async updateLeave(id, leave) { const l = await api('PUT', `/api/leave/${enc(id)}`, leave); patch('leaves', l); return l; },
     async leaveAction(id, action, body) { const l = await api('POST', `/api/leave/${enc(id)}/${action}`, body); patch('leaves', l); return l; },
     // AI, search, notifications, audit
     ask: (question) => api('POST', '/api/ai/ask', { question }),

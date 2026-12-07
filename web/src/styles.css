@@ -678,9 +678,10 @@ a.kpi-num, .kpi a.kpi-num { color: inherit; text-decoration: none; }
 .result-list .ic { color: var(--muted); }
 .ai-section h4 { margin: 4px 0; font: 650 .85rem var(--f-display); color: var(--accent); }
 .photo-box { position: relative; display: grid; place-items: center; }
-.pb-hr { width: 104px; height: 120px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
-.pb-hr img { width: 100%; height: 100%; object-fit: cover; }
-.pb-hr .avatar { border-radius: 4px; width: 88px !important; height: 104px !important; }
+.pb-hr { width: 140px; height: 165px; flex: none; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.pb-hr img { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+.pb-hr .avatar { border-radius: 4px; width: 120px !important; height: 145px !important; }
+@media (max-width: 600px) { .pb-hr { width: 112px; height: 132px; } .pb-hr .avatar { width: 96px !important; height: 116px !important; } }
 .pb-fleet { width: 170px; min-height: 110px; }
 .pb-fleet img { width: 170px; height: 110px; object-fit: cover; border-radius: 6px; }
 .pb-fleet .vart { color: var(--side-ink); width: 150px; height: auto; }

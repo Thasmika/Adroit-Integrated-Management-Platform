@@ -1,10 +1,43 @@
-import React, { useState } from 'react';
-import { useStore, go } from '../core/store.jsx';
+import React, { useState, useEffect } from 'react';
+import { useStore, go, api, href } from '../core/store.jsx';
 import { requiredFor, docTypes, officerFor, OPERATING } from '../core/shared.js';
 import { can } from '../core/access.js';
 import { CATEGORIES, STATUSES, USAGE, assetIdFromParam, assetParam } from './data.js';
 import { Field, Icon, VehicleArt, Empty, DateInput } from '../core/ui.jsx';
 import { AddableSelect, withLookup } from '../core/AddableSelect.jsx';
+
+// Searchable employee picker. The list comes from the employee master (number, name, designation only), so it
+// works for fleet users who cannot open HR records. The + button opens "Add employee" in a new tab; the list
+// refreshes when the user comes back to this tab.
+function EmployeePicker({ id, value, onChange, canAdd }) {
+  const [list, setList] = useState(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    let live = true;
+    const load = () => api('GET', '/api/assets/employee-options').then((r) => live && setList(r.items)).catch(() => live && setList((l) => l || []));
+    load();
+    window.addEventListener('focus', load);
+    return () => { live = false; window.removeEventListener('focus', load); };
+  }, []);
+  const gone = ['Inactive', 'Resigned', 'Terminated'];
+  const term = q.trim().toLowerCase();
+  const shown = (list || []).filter((e) => e.id === value || (!gone.includes(e.status) && (!term
+    || e.name.toLowerCase().includes(term) || String(e.id).toLowerCase().includes(term) || (e.designation || '').toLowerCase().includes(term))));
+  const label = (e) => `${e.name} · ${e.id}${e.designation ? ' · ' + e.designation : ''}${gone.includes(e.status) ? ` (${e.status})` : ''}`;
+  return (
+    <div className="stack" style={{ gap: '6px' }}>
+      <input id={id + '-q'} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, EMP no. or designation…" />
+      <div style={{ display: 'flex', gap: '6px' }}>
+        <select id={id} value={value || ''} onChange={onChange} style={{ flex: 1, minWidth: 0 }} disabled={list === null}>
+          <option value="">{list === null ? 'Loading employees…' : '— Not assigned —'}</option>
+          {shown.map((e) => <option key={e.id} value={e.id}>{label(e)}</option>)}
+        </select>
+        {canAdd && <a className="btn btn-sm" href={href('hr-new')} target="_blank" rel="noreferrer" title="Add a new employee (opens in a new tab)"><Icon n="plus" size={14} /></a>}
+      </div>
+      {term && list && <span className="field-hint">{shown.filter((e) => e.id !== value).length} match(es)</span>}
+    </div>
+  );
+}
 
 const EMIRATES = ['Dubai', 'Sharjah', 'Ajman', 'Abu Dhabi', 'Ras Al Khaimah', 'Fujairah', 'Umm Al Quwain'];
 
@@ -23,7 +56,7 @@ export default function VehicleForm({ param }) {
   const [f, setF] = useState(() => editing ? { ...editing } : {
     id: nextNo, category: CATEGORIES[0], make: '', model: '', body: '', year: new Date().getFullYear(), colour: 'White', emirate: 'Dubai', plate: '',
     vin: '', engine: '', company: defaultCompany, department: defaultDept, location: defaultLoc, status: 'Active',
-    usage: 'Delivery', officer: (officerFor('Vehicle Registration').id && officerFor('Vehicle Registration').name) || fleetOfficers[0]?.name || '', photo: null, capacity: '', acquired: '', odometer: '', remarks: '', docs: [],
+    usage: 'Delivery', assignedEmployee: '', officer: (officerFor('Vehicle Registration').id && officerFor('Vehicle Registration').name) || fleetOfficers[0]?.name || '', photo: null, capacity: '', acquired: '', odometer: '', remarks: '', docs: [],
   });
   const [err, setErr] = useState('');
   if (!can(state.user, 'editAsset')) return <div className="page"><Empty title="Only the Fleet / Transport Officer can add or edit assets" /></div>;
@@ -105,6 +138,9 @@ export default function VehicleForm({ param }) {
             <Field label="Department / branch"><AddableSelect id="vf-dept" value={f.department} onChange={set('department')} options={(cfg?.departments || []).filter((d) => d.active || d.name === f.department).map((d) => d.name)} onAdd={(v) => act.quickAdd('departments', { name: v })} placeholder="New department / branch" /></Field>
             <Field label="Current location"><AddableSelect id="vf-loc" value={f.location} onChange={set('location')} options={(cfg?.locations || []).filter((d) => d.active || d.name === f.location).map((d) => d.name)} onAdd={(v) => act.quickAdd('locations', { name: v })} placeholder="New location" /></Field>
             <Field label="Assigned category (use)"><AddableSelect id="vf-use" value={f.usage} onChange={set('usage')} options={withLookup(cfg, 'usage', USAGE)} onAdd={(v) => act.addLookup('usage', v)} placeholder="New use, e.g. Rental" /></Field>
+            <Field label="Assigned employee (driver / operator)" span={2} hint="Employee who uses this vehicle or machine. Leave as Not assigned if it is a pool asset.">
+              <EmployeePicker id="vf-emp" value={f.assignedEmployee} onChange={set('assignedEmployee')} canAdd={can(state.user, 'editEmployee')} />
+            </Field>
             <Field label="Responsible officer"><select id="vf-off" value={f.officer} onChange={set('officer')}>{fleetOfficers.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}</select></Field>
             <Field label="Remarks" span={2}><input id="vf-rem" value={f.remarks} onChange={set('remarks')} /></Field>
           </div>
