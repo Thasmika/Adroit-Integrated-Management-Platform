@@ -47,7 +47,11 @@ export async function createAsset(c: any, actor: any, b: z.infer<typeof AssetInp
 }
 
 export default async function fleetRoutes(app: FastifyInstance) {
-  app.addHook('preHandler', async (req) => { if (req.url.startsWith('/api/assets')) { await requireUser(req); requireModule(req.user, 'fleet'); } });
+  // Match on the route pattern, not req.url: the raw URL can be percent-encoded (/api/%61ssets) and still route here.
+  app.addHook('preHandler', async (req) => {
+    const route = req.routeOptions?.url || '';
+    if (route.startsWith('/api/assets')) { await requireUser(req); requireModule(req.user, 'fleet'); }
+  });
 
   app.get('/api/assets', async (req) => ({ items: (await scopedData(req.user)).assets }));
   // Employee list for the "Assigned employee" dropdown. Fleet users may have no HR access, so only the

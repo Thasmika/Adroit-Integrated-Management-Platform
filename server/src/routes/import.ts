@@ -65,7 +65,9 @@ export default async function importRoutes(app: FastifyInstance) {
     if (!part) throw bad('Choose a CSV file.');
     const text = (await part.toBuffer()).toString('utf8').replace(/^﻿/, '');
     let rows: any[];
-    try { rows = parse(text, { columns: (h: string[]) => h.map((x) => x.trim().toLowerCase()), skip_empty_lines: true, trim: true }); } catch (e) { throw bad(`The CSV could not be read: ${(e as Error).message}`); }
+    // Header names become object keys: drop prototype-polluting names (GHSA csv-parse "columns" advisory)
+    const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
+    try { rows = parse(text, { columns: (h: string[]) => h.map((x) => { const k = x.trim().toLowerCase(); return UNSAFE.has(k) ? false : k; }) as any, skip_empty_lines: true, trim: true }); } catch (e) { throw bad(`The CSV could not be read: ${(e as Error).message}`); }
     if (!rows.length) throw bad('The file has no data rows.');
     if (rows.length > 5000) throw bad('Import at most 5,000 rows per file.');
     const missingCols = ['emp_no', 'name', 'department', 'designation', 'company', 'sponsor'].filter((c) => kind === 'employees' && !(c in rows[0]))

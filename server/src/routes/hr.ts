@@ -61,7 +61,11 @@ export async function createEmployee(c: any, user: any, actor: any, b: z.infer<t
 }
 
 export default async function hrRoutes(app: FastifyInstance) {
-  app.addHook('preHandler', async (req) => { if (req.url.startsWith('/api/employees') || req.url.startsWith('/api/leave')) { await requireUser(req); requireModule(req.user, 'hr'); } });
+  // Match on the route pattern, not req.url: the raw URL can be percent-encoded (/api/%65mployees) and still route here.
+  app.addHook('preHandler', async (req) => {
+    const route = req.routeOptions?.url || '';
+    if (route.startsWith('/api/employees') || route.startsWith('/api/leave')) { await requireUser(req); requireModule(req.user, 'hr'); }
+  });
 
   app.get('/api/employees', async (req) => {
     const { employees } = await scopedData(req.user);

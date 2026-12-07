@@ -85,6 +85,7 @@ export function actorOf(req: FastifyRequest): Actor {
   return { id: req.user.id, name: req.user.name, role: req.user.role, scope: req.user.scope, ip: req.ip };
 }
 export const requireUser = async (req: FastifyRequest) => {
+  if (req.user) return;   // already checked earlier in this request (global API guard)
   const u = await sessionUser(req.cookies?.[COOKIE]);
   if (!u) throw new HttpError(401, 'Please sign in.', 'unauthenticated');
   req.user = u;

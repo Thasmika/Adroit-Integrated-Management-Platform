@@ -8,7 +8,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ZodError } from 'zod';
 import { env, isProd } from './env.js';
-import { HttpError } from './auth.js';
+import { HttpError, requireUser } from './auth.js';
+
+const decodeSafe = (u: string) => { try { return decodeURIComponent(u); } catch { return u; } };
 import { loadConfig } from './config.js';
 import authRoutes from './routes/auth.js';
 import coreRoutes from './routes/core.js';
@@ -55,11 +57,23 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(rateLimit, { global: false });
   await app.register(multipart, { limits: { fileSize: 60 * 1048576, files: 1, fields: 20 } });
 
+  // Checks below use the matched route pattern (routeOptions.url), never req.url: the raw URL may be
+  // percent-encoded (e.g. /api/%65mployees) and still route to /api/employees.
+  const isApi = (req: any) => (req.routeOptions?.url || '').startsWith('/api/') || decodeSafe(req.url).startsWith('/api/');
+
   // CSRF defence in depth: SameSite=Strict cookie + a custom header that a cross-site form cannot send
   app.addHook('onRequest', async (req) => {
-    if (req.url.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-adroit-client'] !== 'web') {
+    if (isApi(req) && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers['x-adroit-client'] !== 'web') {
       throw new HttpError(403, 'Missing client header.', 'csrf');
     }
+  });
+
+  // Deny by default: every /api/ route needs a signed-in user unless it is listed here. Routes still add
+  // their own role checks; this guard only makes sure a route that forgets one is never open.
+  const PUBLIC_API = new Set(['/api/auth/login', '/api/auth/logout', '/api/health', '/api/public-info']);
+  app.addHook('preHandler', async (req) => {
+    const route = req.routeOptions?.url;
+    if (route && route.startsWith('/api/') && !PUBLIC_API.has(route)) await requireUser(req);
   });
 
   app.setErrorHandler((err: any, req, reply) => {

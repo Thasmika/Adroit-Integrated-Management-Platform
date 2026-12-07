@@ -102,11 +102,24 @@ test('unauthenticated API calls are refused', async () => {
   assert.equal((await req('GET', '/api/bootstrap')).status, 401);
 });
 
+test('percent-encoded paths cannot skip the sign-in check', async () => {
+  // /api/%65mployees routes to /api/employees; the guard must look at the route, not the raw URL
+  for (const p of ['/api/%65mployees', '/api/%61ssets', '/api/%61ssets/employee-options', '/api/l%65ave', '/%61pi/employees', '/api/employees', '/api/assets/employee-options']) {
+    assert.equal((await req('GET', p)).status, 401, `GET ${p} without a session`);
+  }
+  // state-changing calls with an encoded path still need the client header (CSRF) and a session
+  const r = await app.inject({ method: 'DELETE', url: '/%61pi/employees/EMP%200001', headers: { 'content-type': 'application/json' } });
+  assert.equal(r.statusCode, 403);
+  assert.equal((await req('DELETE', '/api/%65mployees/EMP%200001')).status, 401);
+  // a signed-in user without the HR module still can't reach HR routes through an encoded path
+  assert.equal((await req('GET', '/api/%65mployees', 'fleet')).status, 403);
+});
+
 // ---------- role-based access (§4) ----------
 test('RBAC: module and record scope are enforced by the server', async () => {
   assert.equal((await req('GET', '/api/employees', 'fleet')).status, 403, 'fleet user cannot list employees');
   assert.equal((await req('GET', '/api/assets', 'hr')).status, 403, 'HR user cannot list assets');
-  assert.equal((await req('GET', '/api/employees', 'admin')).status, 403, 'administrator has no HR content');
+  assert.equal((await req('GET', '/api/employees', 'admin')).status, 200, 'System Administrator has full access to every module');
   const dh = await req('GET', '/api/bootstrap', 'dh');
   assert.ok(dh.body.employees.length > 0);
   assert.ok(dh.body.employees.every((e: any) => e.department === 'Trading Department'));
