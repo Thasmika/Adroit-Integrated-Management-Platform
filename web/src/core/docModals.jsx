@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore, checkFile } from './store.jsx';
 import { Modal, Field, DateInput } from './ui.jsx';
 import { iso, TODAY, docTypes, docCfg, ACTION_STATES, fmt } from './shared.js';
@@ -125,6 +125,13 @@ export function RenewalActionModal({ module, owner, doc, onClose }) {
   const opts = ACTION_STATES.filter((s) => s !== 'Open');
   const [status, setStatus] = useState(doc.renewal?.status === 'In Progress' ? 'Submitted to authority' : 'In Progress');
   const [note, setNote] = useState('');
+  // earlier remarks for this document, newest first, so saved notes are visible when the dialog is reopened
+  const [hist, setHist] = useState(null);
+  useEffect(() => {
+    let live = true;
+    act.actionHistory(module, owner.id, doc.type, doc.docId).then((r) => live && setHist(r.items || [])).catch(() => live && setHist([]));
+    return () => { live = false; };
+  }, [module, owner.id, doc.type, doc.docId]);
   return (
     <Modal title={`Renewal action · ${doc.name || doc.type}`} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Cancel</button><button className="btn btn-primary" form="rn-form" type="submit" disabled={busy}>Update action</button></>}>
@@ -134,6 +141,13 @@ export function RenewalActionModal({ module, owner, doc, onClose }) {
           <div className="seg">{opts.map((s) => <button type="button" key={s} className={status === s ? 'on' : ''} onClick={() => setStatus(s)}>{s}</button>)}</div>
         </Field>
         <Field label="Note" span={2}><textarea id="rn-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Application submitted, awaiting typing centre" /></Field>
+        <Field label="Remarks history" span={2}>
+          {hist === null ? <p className="muted small">Loading…</p>
+            : !hist.length ? <p className="muted small">No remarks recorded yet.</p>
+            : <ul className="small" style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto' }}>
+                {hist.map((h, i) => <li key={i} style={{ marginBottom: 4 }}><strong>{h.status}</strong>{h.note ? ` – ${h.note}` : ''}<span className="muted"> · {h.by_user}, {fmt(String(h.at).slice(0, 10))}</span></li>)}
+              </ul>}
+        </Field>
         <p className="field-hint span-2">The action closes as <strong>Completed</strong> when the renewed document is recorded with <strong>Renew</strong>.</p>
       </form>
     </Modal>

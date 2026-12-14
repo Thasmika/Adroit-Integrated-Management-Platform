@@ -85,7 +85,7 @@ export default function HrDocuments({ initialTab }) {
                 <td>{r.doc.type}{r.doc.name && r.doc.name !== r.doc.type ? ` · ${r.doc.name}` : ''}<small className="block muted mono">{maskNo(r.doc.ref, r.doc.type)}{r.doc.type === 'Employment Visa' && r.emp.sponsor !== r.emp.company ? ' · group visa' : ''}</small></td>
                 <td className="mono nowrap">{fmt(r.doc.expiry)}</td>
                 <td><StatusPill doc={r.doc} /></td>
-                <td className="small"><ActionPill status={actionStatus(r.doc)} /><span className="block muted">{officerFor(r.doc.type).name}</span></td>
+                <td className="small"><ActionPill status={actionStatus(r.doc)} /><span className="block muted">{officerFor(r.doc.type).name}</span>{r.doc.renewal?.note && <span className="block" title={r.doc.renewal.note} style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.doc.renewal.note}</span>}</td>
                 <td className="right nowrap actions">
                   {r.doc.file && <button className="btn btn-sm btn-ghost" onClick={() => setViewing(fresh(r.emp, r.doc))} aria-label="View scan"><Icon n="eye" size={14} /></button>}
                   {ok && <button className="btn btn-sm" onClick={() => setTracking(fresh(r.emp, r.doc))}>Action</button>}

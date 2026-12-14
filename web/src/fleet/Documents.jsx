@@ -86,7 +86,7 @@ export default function Documents({ initialTab }) {
               <td>{r.doc.name}<small className="block muted mono">{r.doc.ref}</small></td>
               <td className="mono nowrap">{fmt(r.doc.expiry)}</td>
               <td><StatusPill doc={r.doc} /></td>
-              <td className="small"><ActionPill status={actionStatus(r.doc)} />{showOfficer && <span className="block muted">{r.officer.name}</span>}{!showOfficer && r.doc.renewal && <span className="block muted">{r.doc.renewal.by} · {fmt(r.doc.renewal.date)}</span>}</td>
+              <td className="small"><ActionPill status={actionStatus(r.doc)} />{showOfficer && <span className="block muted">{r.officer.name}</span>}{!showOfficer && r.doc.renewal && <span className="block muted">{r.doc.renewal.by} · {fmt(r.doc.renewal.date)}</span>}{r.doc.renewal?.note && <span className="block" title={r.doc.renewal.note} style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.doc.renewal.note}</span>}</td>
               <td className="right nowrap actions">
                 {r.doc.file && <button className="btn btn-sm btn-ghost" onClick={() => setViewing(r)} aria-label="View scan"><Icon n="eye" size={14} /></button>}
                 {can(u, 'uploadDoc', { type: r.doc.type }) && <><button className="btn btn-sm" onClick={() => setTracking(r)}>Action</button>
